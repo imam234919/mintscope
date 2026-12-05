@@ -45,8 +45,8 @@ Requirements: **Node.js 22+** only. No dependencies to install, no API key,
 no wallet, no build step.
 
 ```bash
-git clone <repo-url>
-cd longtail-01
+git clone https://github.com/imam234919/mintscope.git
+cd mintscope
 node agent.mjs --help
 node agent.mjs DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263
 ```
