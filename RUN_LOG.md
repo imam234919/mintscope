@@ -74,11 +74,14 @@ at this address, so no holders to measure." Nothing invented.
 $ node agent.mjs --watchlist watchlist.json --watch 1 --quiet
 ```
 
-Cycle #1 ran the full 5-token watchlist on schedule
-(2026-12-05T02:12:47Z, same verdicts as §2); the agent then waits for the
-next cycle and repeats until stopped. Proof excerpt in `/tmp/watch-proof.txt`
-(cycle #1 header + per-token lines). Production use: `--watch 60` (hourly)
-or `--watch 360` (6-hourly).
+Cycle #1 completed the full 5-token watchlist on schedule
+(2026-12-05T02:19–02:22Z, same verdicts as §2), printed
+"Next run in 1 min (at 2026-12-05T02:22:25.122Z)", and cycle #2 started
+on time. Full proof in `/tmp/watch-proof3.txt` (2 cycle headers).
+Production use: `--watch 60` (hourly) or `--watch 360` (6-hourly).
+An earlier attempt without fetch timeouts stalled mid-cycle on a hung
+RPC connection; fixed by bounding every fetch (30s CoinGecko/RPC, 15s
+DexScreener), after which the 2-cycle proof completed.
 
 ## 5. Known limitations (honest)
 
