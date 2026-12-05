@@ -31,7 +31,7 @@ function classifyVenue(name) {
 }
 
 export function scoreToken(input) {
-  const { cg, sol, holders, tickers, chartStats } = input;
+  const { cg, sol, holders, tickers, chartStats, dex } = input;
   const md = cg?.market_data || null;
   let score = 0;
   const breakdown = [];
@@ -93,6 +93,11 @@ export function scoreToken(input) {
   if (venues >= 5) { score += 5; breakdown.push([`${venues} trading venues listed`, 5]); }
   else if (venues >= 2) { score += 3; breakdown.push([`${venues} trading venues listed`, 3]); }
   else { breakdown.push(["Fewer than 2 trading venues listed", 0]); }
+  if (dex?.available && dex.totalLiquidity !== null) {
+    if (dex.totalLiquidity < 50000) {
+      flags.push(`Thin on-chain liquidity: total DEX liquidity is only ${fmtUSD(dex.totalLiquidity)} across ${dex.pairs.length} pools (DexScreener).`);
+    }
+  }
 
   // --- Concentration (20) ---
   if (holders?.available && holders.holders.length > 0 && sol?.supply?.uiAmount) {
@@ -169,7 +174,7 @@ export function chartStatsFromPrices(prices) {
 }
 
 export function buildMemo(input) {
-  const { mint, label, cg, chart, chartStats, tickers, peers, peerCategory, sol, holders, pools } = input;
+  const { mint, label, cg, chart, chartStats, tickers, peers, peerCategory, peerCategoryName, sol, holders, pools, dex } = input;
   const md = cg?.market_data || null;
   const name = cg?.name || label || "Unknown token";
   const symbol = (cg?.symbol || label || "?").toUpperCase();
@@ -238,8 +243,17 @@ export function buildMemo(input) {
       const top = pools.data[0];
       L.push(`- **Top DEX pool (CoinGecko Onchain, key-gated endpoint):** ${top?.attributes?.name || "n/a"}, liquidity ${fmtUSD(Number(top?.attributes?.reserve_in_usd) || 0)}`);
     } else {
-      L.push(`- **DEX pool liquidity:** not available — ${pools.reason}`);
+      L.push(`- **DEX pool liquidity (CoinGecko Onchain):** not available — ${pools.reason}`);
     }
+  }
+  if (dex?.available) {
+    L.push(`- **On-chain DEX liquidity (DexScreener, public):** ${fmtUSD(dex.totalLiquidity)} across ${dex.pairs.length} Solana pools · 24h DEX volume ${fmtUSD(dex.totalVol24)}`);
+    L.push(`- **Top pools:**`);
+    for (const p of dex.pairs.slice(0, 3)) {
+      L.push(`  - ${p.dexId} \`${(p.pairAddress || "").slice(0, 8)}…\` — liquidity ${fmtUSD(Number(p.liquidity?.usd) || 0)}, 24h volume ${fmtUSD(Number(p.volume?.h24) || 0)}, price ${fmtPrice(Number(p.priceUsd) || null)}`);
+    }
+  } else if (dex) {
+    L.push(`- **On-chain DEX liquidity:** ${dex.note}`);
   }
   L.push(``);
 
@@ -271,7 +285,7 @@ export function buildMemo(input) {
 
   L.push(`## Comparables (CoinGecko markets)`);
   if (peers?.length) {
-    L.push(`- **Category:** ${peerCategory || "n/a"} — top tokens by market cap:`);
+    L.push(`- **Category:** ${peerCategoryName || peerCategory || "n/a"} — top tokens by market cap:`);
     L.push(`| Token | Market cap | 24h change |`);
     L.push(`| --- | --- | --- |`);
     for (const p of peers) {
@@ -293,11 +307,12 @@ export function buildMemo(input) {
   L.push(`- CoinGecko \`GET /coins/{id}/market_chart?days=30\` — 30d price history, drawdown, volatility. ${chart?.prices ? `Used (${chart.prices.length} points).` : "Not available."}`);
   L.push(`- CoinGecko \`GET /coins/{id}/tickers\` — venues and 24h volume by venue. ${tickers?.tickers ? "Used." : "Not available."}`);
   L.push(`- CoinGecko \`GET /coins/markets?category=${peerCategory || "…"}\` — peer comparables. ${peers?.length ? "Used." : "Not available."}`);
+  L.push(`- DexScreener \`GET /latest/dex/tokens/{mint}\` — DEX pairs, pool liquidity, 24h DEX volume. ${dex?.available ? `Used (${dex.pairs.length} Solana pairs).` : "Not available."}`);
   L.push(`- Solana RPC \`getAccountInfo\` + \`getTokenSupply\` at ${rpcUrlLabel()} — mint/freeze authority, on-chain supply. ${sol?.parsed ? "Used." : "Not available."}`);
   L.push(`- Solana RPC \`getTokenLargestAccounts\` — holder concentration. ${holders?.available ? "Used." : "Not available (see note above)."}`);
   if (pools) L.push(`- CoinGecko Onchain \`GET /onchain/networks/solana/tokens/{mint}/pools\` — pool liquidity. ${pools.available ? "Used (API key provided)." : pools.reason}`);
   L.push(``);
-  L.push(`Data by CoinGecko API. On-chain data: Solana mainnet.`);
+  L.push(`Data by CoinGecko API. DEX pool data by DexScreener. On-chain data: Solana mainnet.`);
   L.push(``);
   L.push(`> Disclaimer: research output only, not financial advice. MintScope is read-only and paper-only — it never trades, signs transactions, or moves funds. Figures are snapshots at generation time and go stale fast; re-run before acting on them.`);
   L.push(``);

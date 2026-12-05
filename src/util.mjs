@@ -17,6 +17,7 @@ export function fmtPrice(n) {
   if (abs >= 1000) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   if (abs >= 1) return `$${n.toFixed(4)}`;
   if (abs >= 0.01) return `$${n.toFixed(6)}`;
+  if (abs >= 1e-6) return `$${Number(n.toPrecision(3))}`;
   return `$${n.toExponential(2)}`;
 }
 

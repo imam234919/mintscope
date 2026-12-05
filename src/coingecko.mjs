@@ -94,6 +94,21 @@ export async function getSimplePrices(coinIds) {
   return fetchJson(url);
 }
 
+// Category name -> id (the /coins/solana/contract response lists category
+// NAMES like "Solana Meme"; the markets endpoint needs the ID like
+// "solana-meme-coins"). Cached for the run.
+let categoriesCache = null;
+export async function getCategories() {
+  if (!categoriesCache) categoriesCache = await fetchJson(`${PUBLIC_BASE}/coins/categories/list`);
+  return categoriesCache;
+}
+
+export async function resolveCategoryId(name) {
+  const list = await getCategories();
+  const hit = list.find((c) => c.name.toLowerCase() === String(name).toLowerCase());
+  return hit ? hit.category_id : null;
+}
+
 // --- Key-gated Onchain endpoints (only with COINGECKO_API_KEY) ------------
 // Verified 2026-12-05: without a key these return 401. They are a bonus
 // enrichment, never required. Callers must check `available` first.

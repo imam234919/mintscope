@@ -20,18 +20,29 @@ export function rpcUrl() {
   return process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 }
 
-async function rpcCall(method, params, { tries = 3 } = {}) {
+async function rpcCall(method, params, { tries = 4 } = {}) {
   for (let attempt = 1; attempt <= tries; attempt++) {
-    const res = await fetch(rpcUrl(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: attempt, method, params }),
-    });
-    const body = await res.json().catch(() => ({}));
+    let res;
+    let body = {};
+    try {
+      res = await fetch(rpcUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: attempt, method, params }),
+      });
+      body = await res.json().catch(() => ({}));
+    } catch (e) {
+      // Network-level failure (fetch threw) — back off and retry.
+      if (attempt < tries) {
+        await sleep(4000 * attempt);
+        continue;
+      }
+      throw new Error(`Solana RPC ${method} network failure after ${tries} tries: ${e.message}`);
+    }
     if (body.error) {
       // Public RPC rate-limits some calls (429). Back off and retry.
       if (body.error.code === 429 && attempt < tries) {
-        await sleep(4000 * attempt);
+        await sleep(5000 * attempt);
         continue;
       }
       throw new Error(`Solana RPC ${method} error ${body.error.code}: ${body.error.message}`);

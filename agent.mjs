@@ -14,7 +14,8 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { getCoinByMint, getMarketChart, getTickers, getCategoryMarkets, getOnchainPools } from "./src/coingecko.mjs";
+import { getCoinByMint, getMarketChart, getTickers, getCategoryMarkets, getOnchainPools, resolveCategoryId } from "./src/coingecko.mjs";
+import { getPairsByToken } from "./src/dexscreener.mjs";
 import { getMintInfo, getTokenSupply, getLargestAccounts } from "./src/solana.mjs";
 import { buildMemo, chartStatsFromPrices } from "./src/memo.mjs";
 import { isBase58Address, isoNow, sleep } from "./src/util.mjs";
@@ -56,9 +57,18 @@ function parseArgs(argv) {
   return a;
 }
 
-function pickPeerCategory(cg) {
-  const cats = cg?.categories || [];
-  return cats.find((c) => c.toLowerCase().includes("solana")) || cats[0] || null;
+// The contract endpoint lists category NAMES ("Solana Meme"); the markets
+// endpoint needs the ID ("solana-meme-coins"). Prefer the most specific
+// Solana category. Returns { id, name } or null.
+async function pickPeerCategory(cg) {
+  const names = cg?.categories || [];
+  const preferred = ["Solana Meme", "Solana Ecosystem"];
+  const ordered = [...preferred.filter((p) => names.includes(p)), ...names.filter((n) => !preferred.includes(n))];
+  for (const name of ordered) {
+    const id = await resolveCategoryId(name).catch(() => null);
+    if (id) return { id, name };
+  }
+  return null;
 }
 
 async function researchToken(mint, label) {
@@ -70,8 +80,11 @@ async function researchToken(mint, label) {
   let tickers = null;
   let peers = [];
   let peerCategory = null;
+  let peerCategoryName = null;
   if (cg) {
-    peerCategory = pickPeerCategory(cg);
+    const picked = await pickPeerCategory(cg).catch(() => null);
+    peerCategory = picked?.id || null;
+    peerCategoryName = picked?.name || null;
     try {
       chart = await getMarketChart(cg.id, 30);
       chartStats = chartStatsFromPrices(chart?.prices);
@@ -100,11 +113,15 @@ async function researchToken(mint, label) {
     ? await getLargestAccounts(mint, supply?.uiAmount)
     : { available: false, holders: [], note: "No SPL mint at this address, so no holders to measure." };
 
-  // 3. Optional CoinGecko Onchain enrichment (needs a key; the function
+  // 3. DexScreener (public, keyless) — real DEX pool liquidity, which
+  //    CoinGecko's keyless endpoints do not expose.
+  const dex = await getPairsByToken(mint);
+
+  // 4. Optional CoinGecko Onchain enrichment (needs a key; the function
   //    itself returns { available:false } with a reason when there is none).
   const pools = await getOnchainPools(mint);
 
-  return buildMemo({ mint, label, cg, chart, chartStats, tickers, peers, peerCategory, sol, holders, pools });
+  return buildMemo({ mint, label, cg, chart, chartStats, tickers, peers, peerCategory, peerCategoryName, sol, holders, pools, dex });
 }
 
 async function runOne(mint, label, outDir, opts) {
