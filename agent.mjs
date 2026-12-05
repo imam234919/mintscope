@@ -133,7 +133,8 @@ async function runOne(mint, label, outDir, opts) {
   try {
     const memo = await researchToken(mint, label);
     const stamp = new Date().toISOString().slice(0, 10);
-    const file = join(outDir, `${memo.symbol.toLowerCase()}-${stamp}.md`);
+    const safeSymbol = memo.symbol.toLowerCase().replace(/[^a-z0-9]+/g, "") || "unknown";
+    const file = join(outDir, `${safeSymbol}-${stamp}.md`);
     mkdirSync(outDir, { recursive: true });
     writeFileSync(file, memo.markdown + "\n");
     if (!opts.quiet) {

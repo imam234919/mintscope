@@ -1,0 +1,16 @@
+MintScope watchlist: 5 tokens — 2026-12-05T02:08:10.266Z
+Data by CoinGecko API · on-chain data: Solana mainnet RPC · read-only, paper-only
+USDC: CAUTION 58/100 — USDC → memos/usdc-2026-12-05.md
+BONK: CAUTION 68/100 — Bonk → memos/bonk-2026-12-05.md
+JUP: CAUTION 63/100 — Jupiter → memos/jup-2026-12-05.md
+WIF: CAUTION 68/100 — dogwifhat → memos/wif-2026-12-05.md
+RAY: CAUTION 63/100 — Raydium → memos/ray-2026-12-05.md
+
+━━━ Watchlist summary (5/5 ok) ━━━
+| Token | Verdict | Score |
+| --- | --- | --- |
+| USDC (USDC) | CAUTION | 58/100 |
+| Bonk (BONK) | CAUTION | 68/100 |
+| Jupiter (JUP) | CAUTION | 63/100 |
+| dogwifhat (WIF) | CAUTION | 68/100 |
+| Raydium (RAY) | CAUTION | 63/100 |

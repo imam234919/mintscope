@@ -17,9 +17,11 @@
 //     and the memo says so.
 //   Trend (15): 30d change > 0 8, 7d change > 0 4, 30d max drawdown < 50% 3.
 // Verdict: >= 70 PASS (with listed caveats) · 40-69 CAUTION · < 40 AVOID.
-// Hard caps: a live mint authority caps the verdict at CAUTION; a token
-// CoinGecko does not list caps it at CAUTION (unverifiable) and the memo
-// runs on RPC data alone.
+// Hard caps: a live mint authority caps the verdict at CAUTION (except for
+// stablecoins, where issuer-held authority is by design); a token CoinGecko
+// does not list caps it at CAUTION (unverifiable) and the memo runs on RPC
+// data alone. Stablecoins are scored on peg stability instead of price
+// trend, and issuer-held mint/freeze authority earns partial credit.
 
 import { fmtNum, fmtPct, fmtPrice, fmtSupply, fmtUSD, isoNow, shortAddr } from "./util.mjs";
 
@@ -37,11 +39,27 @@ export function scoreToken(input) {
   const breakdown = [];
   const flags = [];
 
+  // Stablecoins play by different rules: a flat price is the goal, and the
+  // issuer holds mint/freeze authority by design (regulated stablecoins).
+  // Penalising those as if they were a meme token would be wrong, so a
+  // stablecoin is scored on peg stability instead of price trend, and
+  // issuer-held authorities earn partial credit with an explicit note.
+  const isStablecoin =
+    (cg?.categories || []).some((c) => c.toLowerCase().includes("stablecoin")) ||
+    (md?.current_price?.usd >= 0.98 && md?.current_price?.usd <= 1.02 &&
+      Math.abs(md?.price_change_percentage_30d || 0) < 1);
+  if (isStablecoin) {
+    flags.push("Stablecoin profile: mint/freeze authorities are issuer-held by design (e.g. Circle for USDC). Centralisation risk is inherent — check the issuer's attestations, not just this memo.");
+  }
+
   // --- Security (40) ---
   if (sol?.parsed) {
     if (sol.parsed.mintAuthorityRenounced) {
       score += 20;
       breakdown.push(["Mint authority renounced (on-chain)", 20]);
+    } else if (isStablecoin) {
+      score += 10;
+      breakdown.push(["Mint authority issuer-held (expected for a stablecoin)", 10]);
     } else {
       flags.push("MINT AUTHORITY LIVE — new tokens can still be minted, supply can inflate.");
       breakdown.push(["Mint authority still live (on-chain)", 0]);
@@ -49,6 +67,9 @@ export function scoreToken(input) {
     if (sol.parsed.freezeAuthorityRenounced) {
       score += 15;
       breakdown.push(["Freeze authority renounced (on-chain)", 15]);
+    } else if (isStablecoin) {
+      score += 8;
+      breakdown.push(["Freeze authority issuer-held (expected for a stablecoin)", 8]);
     } else {
       flags.push("FREEZE AUTHORITY LIVE — holder accounts can be frozen by the authority.");
       breakdown.push(["Freeze authority still live (on-chain)", 0]);
@@ -119,9 +140,25 @@ export function scoreToken(input) {
   }
 
   // --- Trend (15) ---
+  // Stablecoins are scored on peg stability instead of price gains.
   if (md) {
     const chg30 = md.price_change_percentage_30d;
     const chg7 = md.price_change_percentage_7d;
+    if (isStablecoin) {
+      if (chg30 !== null && chg30 !== undefined) {
+        if (Math.abs(chg30) < 1) { score += 8; breakdown.push([`Peg held: 30d change ${fmtPct(chg30)}`, 8]); }
+        else { flags.push(`Peg wobble: 30d change ${fmtPct(chg30)}.`); breakdown.push([`30d change ${fmtPct(chg30)} (peg wobble)`, 0]); }
+      }
+      if (chg7 !== null && chg7 !== undefined) {
+        if (Math.abs(chg7) < 0.5) { score += 4; breakdown.push([`Peg held: 7d change ${fmtPct(chg7)}`, 4]); }
+        else { breakdown.push([`7d change ${fmtPct(chg7)}`, 0]); }
+      }
+      if (chartStats?.maxDrawdown30d !== null && chartStats?.maxDrawdown30d !== undefined) {
+        if (chartStats.maxDrawdown30d < 2) { score += 3; breakdown.push([`30d max drawdown ${chartStats.maxDrawdown30d.toFixed(1)}% (peg steady)`, 3]); }
+        else { flags.push(`Peg drawdown: ${chartStats.maxDrawdown30d.toFixed(1)}% from the 30d high.`); breakdown.push([`30d max drawdown ${chartStats.maxDrawdown30d.toFixed(1)}%`, 0]); }
+      }
+      return finishScore();
+    }
     if (chg30 !== null && chg30 !== undefined) {
       if (chg30 > 0) { score += 8; breakdown.push([`30d price change ${fmtPct(chg30)}`, 8]); }
       else { breakdown.push([`30d price change ${fmtPct(chg30)}`, 0]); }
@@ -136,12 +173,16 @@ export function scoreToken(input) {
     }
   }
 
-  score = Math.max(0, Math.min(100, score));
-  let verdict = score >= 70 ? "PASS" : score >= 40 ? "CAUTION" : "AVOID";
-  if (sol?.parsed && !sol.parsed.mintAuthorityRenounced && verdict === "PASS") verdict = "CAUTION";
-  if (!cg && verdict === "PASS") verdict = "CAUTION";
-  if (!cg) flags.push("Token is NOT listed on CoinGecko — price, volume and category data are unavailable; memo runs on Solana RPC data alone.");
-  return { score, verdict, breakdown, flags };
+  function finishScore() {
+    score = Math.max(0, Math.min(100, score));
+    let verdict = score >= 70 ? "PASS" : score >= 40 ? "CAUTION" : "AVOID";
+    if (sol?.parsed && !sol.parsed.mintAuthorityRenounced && !isStablecoin && verdict === "PASS") verdict = "CAUTION";
+    if (!cg && verdict === "PASS") verdict = "CAUTION";
+    if (!cg) flags.push("Token is NOT listed on CoinGecko — price, volume and category data are unavailable; memo runs on Solana RPC data alone.");
+    return { score, verdict, breakdown, flags };
+  }
+
+  return finishScore();
 }
 
 export function chartStatsFromPrices(prices) {
