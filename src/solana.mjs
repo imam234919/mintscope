@@ -25,10 +25,12 @@ async function rpcCall(method, params, { tries = 4 } = {}) {
     let res;
     let body = {};
     try {
+      // Bound each attempt: a hung connection must not stall the agent.
       res = await fetch(rpcUrl(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: attempt, method, params }),
+        signal: AbortSignal.timeout(30000),
       });
       body = await res.json().catch(() => ({}));
     } catch (e) {

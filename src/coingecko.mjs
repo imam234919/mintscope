@@ -35,7 +35,17 @@ async function fetchJson(url, { apiKey = null, tries = 3 } = {}) {
     const gap = MIN_GAP_MS - (Date.now() - lastCallAt);
     if (gap > 0) await sleep(gap);
     lastCallAt = Date.now();
-    const res = await fetch(url, { headers });
+    let res;
+    try {
+      // Bound each attempt: a hung connection must not stall the agent.
+      res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+    } catch (e) {
+      if (attempt < tries) {
+        await sleep(3000 * attempt);
+        continue;
+      }
+      throw new Error(`CoinGecko fetch failed (${e.name}): ${url}`);
+    }
     if (res.status === 429) {
       const retryAfter = Number(res.headers.get("retry-after") || 0);
       const wait = Math.max(retryAfter * 1000, 5000 * attempt);

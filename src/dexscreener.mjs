@@ -16,7 +16,8 @@ export async function getPairsByToken(mint, { tries = 3 } = {}) {
   const url = `${BASE}/tokens/${mint}`;
   for (let attempt = 1; attempt <= tries; attempt++) {
     try {
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      // Bound each attempt: a hung connection must not stall the agent.
+      const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
       if (res.status === 429) {
         if (attempt < tries) { await sleep(5000 * attempt); continue; }
         throw new Error("DexScreener rate-limited (429)");
